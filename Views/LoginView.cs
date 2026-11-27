@@ -3,7 +3,7 @@ using BibliothequeITBS.Models;
 
 namespace BibliothequeITBS.Views;
 
-public sealed partial class LoginView : Form
+public sealed class LoginView : Form
 {
     private readonly AuthController controller = new();
     private readonly TextBox username = new();
@@ -44,28 +44,15 @@ public sealed partial class LoginView : Form
     private static Label FieldLabel(string text, int x, int y) => new() { Text = text, Location = new Point(x, y), AutoSize = true, Font = new Font("Segoe UI", 9, FontStyle.Bold), ForeColor = Color.FromArgb(65, 80, 100) };
     private static void StyleInput(TextBox box) { box.Font = new Font("Segoe UI", 11); box.BorderStyle = BorderStyle.FixedSingle; }
 
-    private void InitializeComponent()
-    {
-        SuspendLayout();
-        // 
-        // LoginView
-        // 
-        ClientSize = new Size(282, 253);
-        Name = "LoginView";
-        Load += LoginView_Load;
-        ResumeLayout(false);
-
-    }
-
     private void SignIn()
     {
         AuthenticatedUser = controller.Login(username.Text, password.Text);
-        if (AuthenticatedUser is null) { MessageBox.Show("Identifiant ou mot de passe incorrect.", "Connexion refusée", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
-        DialogResult = DialogResult.OK; Close();
-    }
-
-    private void LoginView_Load(object sender, EventArgs e)
-    {
-
+        if (AuthenticatedUser is null)
+        {
+            MessageBox.Show("Identifiant ou mot de passe incorrect.", "Connexion refusée", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        DialogResult = DialogResult.OK;
+        Close();
     }
 }

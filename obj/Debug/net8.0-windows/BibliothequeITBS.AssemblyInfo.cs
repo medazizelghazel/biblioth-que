@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("BibliothequeITBS")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+b0dbec3331e090051f2745edaf81b53e93364d85")]
 [assembly: System.Reflection.AssemblyProductAttribute("BibliothequeITBS")]
 [assembly: System.Reflection.AssemblyTitleAttribute("BibliothequeITBS")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

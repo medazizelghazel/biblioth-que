@@ -1,0 +1,1017 @@
+﻿
+===== C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\Controllers\AuthController.cs =====
+
+using BibliothequeITBS.Data;
+using BibliothequeITBS.Models;
+
+namespace BibliothequeITBS.Controllers;
+
+public sealed class AuthController
+{
+    public AppUser? Login(string username, string password)
+    {
+        var table = Db.Query("""
+            SELECT Id, Identifiant, Nom, Role, COALESCE(Matricule,'') AS Matricule
+            FROM Utilisateur
+            WHERE Identifiant=$u AND MotDePasseHash=$p
+            """, ("$u", username.Trim()), ("$p", Db.Hash(password)));
+        if (table.Rows.Count == 0) return null;
+        var r = table.Rows[0];
+        return new AppUser(Convert.ToInt64(r["Id"]), r["Identifiant"].ToString()!,
+            r["Nom"].ToString()!, r["Role"].ToString()!, r["Matricule"].ToString()!);
+    }
+}
+
+===== C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\Controllers\CatalogueController.cs =====
+
+using BibliothequeITBS.Data;
+using System.Data;
+
+namespace BibliothequeITBS.Controllers;
+
+public sealed class CatalogueController
+{
+    public DataTable GetBooks(string search = "", string category = "") => Db.Query("""
+        SELECT l.Id, l.Titre AS Livre, l.Auteur, l.ISBN, c.Nom AS CatÃ©gorie,
+        l.NbExemplaires AS Exemplaires,
+        (l.NbExemplaires - (SELECT COUNT(*) FROM Emprunt e WHERE e.LivreId=l.Id
+          AND e.Statut IN ('En attente','En cours','En retard'))) AS Disponibles
+        FROM Livre l JOIN Categorie c ON c.Id=l.CategorieId
+        WHERE ($q='' OR l.Titre LIKE $like OR l.Auteur LIKE $like OR l.ISBN LIKE $like)
+          AND ($cat='' OR c.Nom LIKE $cat)
+        ORDER BY l.Titre
+        """, ("$q", search), ("$like", "%" + search + "%"),
+             ("$cat", category == "" ? "" : "%" + category + "%"));
+
+    public DataTable GetCategories() => Db.Query("SELECT Id, Nom FROM Categorie ORDER BY Nom");
+
+    public void SaveBook(long? id, string title, string author, string isbn, int copies, long categoryId)
+    {
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(author) || copies < 1)
+            throw new InvalidOperationException("VÃ©rifiez le titre, l'auteur et le nombre d'exemplaires.");
+        if (id.HasValue)
+            Db.Execute("UPDATE Livre SET Titre=$t,Auteur=$a,ISBN=$i,NbExemplaires=$n,CategorieId=$c WHERE Id=$id",
+                ("$t",title.Trim()),("$a",author.Trim()),("$i",isbn.Trim()),("$n",copies),("$c",categoryId),("$id",id.Value));
+        else
+            Db.Execute("INSERT INTO Livre(Titre,Auteur,ISBN,NbExemplaires,CategorieId) VALUES($t,$a,$i,$n,$c)",
+                ("$t",title.Trim()),("$a",author.Trim()),("$i",isbn.Trim()),("$n",copies),("$c",categoryId));
+    }
+
+    public void DeleteBook(long id)
+    {
+        var changed = Db.Execute("""
+            DELETE FROM Livre WHERE Id=$id AND NOT EXISTS
+            (SELECT 1 FROM Emprunt WHERE LivreId=$id AND Statut IN ('En attente','En cours','En retard'))
+            """, ("$id", id));
+        if (changed == 0) throw new InvalidOperationException("Ce livre possÃ¨de un emprunt actif ou n'existe plus.");
+    }
+
+    public void AddCategory(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("Saisissez un nom.");
+        Db.Execute("INSERT INTO Categorie(Nom) VALUES($n)", ("$n", name.Trim()));
+    }
+}
+
+===== C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\Controllers\DashboardController.cs =====
+
+using BibliothequeITBS.Data;
+using BibliothequeITBS.Models;
+
+namespace BibliothequeITBS.Controllers;
+
+public sealed class DashboardController
+{
+    public Dictionary<string, long> GetStatistics(AppUser user) => new()
+    {
+        ["Livres au catalogue"] = Db.Count("SELECT COUNT(*) FROM Livre"),
+        ["Emprunts actifs"] = Db.Count("SELECT COUNT(*) FROM Emprunt WHERE Statut IN ('En attente','En cours','En retard')"),
+        ["RÃ©servations Ã  venir"] = Db.Count("SELECT COUNT(*) FROM Reservation WHERE Statut IN ('En attente','ConfirmÃ©e')"),
+        ["Ã‰tudiants prÃ©sents"] = Db.Count("SELECT COUNT(*) FROM Reservation WHERE Statut='PrÃ©sent'")
+    };
+}
+
+===== C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\Controllers\LoanController.cs =====
+
+using BibliothequeITBS.Data;
+using BibliothequeITBS.Models;
+using System.Data;
+
+namespace BibliothequeITBS.Controllers;
+
+public sealed class LoanController
+{
+    public DataTable GetLoans(AppUser user) => Db.Query("""
+        SELECT e.Id, u.Nom AS Ã‰tudiant, l.Titre AS Livre, e.DateRecupPrevue AS RÃ©cupÃ©ration,
+        e.DateRetourPrevue AS Retour_prÃ©vu, e.DureeJours AS DurÃ©e, e.Statut
+        FROM Emprunt e JOIN Utilisateur u ON u.Id=e.EtudiantId JOIN Livre l ON l.Id=e.LivreId
+        WHERE ($role='Bibliothecaire' OR e.EtudiantId=$uid) ORDER BY e.Id DESC
+        """, ("$role",user.Role),("$uid",user.Id));
+
+    public DataTable GetAvailableBooks() => Db.Query("""
+        SELECT Id, Titre FROM Livre ORDER BY Titre
+        """);
+
+    public void RequestLoan(AppUser user, long bookId, DateTime pickup, int days)
+    {
+        var available = Convert.ToInt32(Db.Scalar("""
+            SELECT NbExemplaires-(SELECT COUNT(*) FROM Emprunt
+            WHERE LivreId=$id AND Statut IN ('En attente','En cours','En retard')
+            AND DateRetourPrevue >= $date) FROM Livre WHERE Id=$id
+            """, ("$id",bookId),("$date",pickup.ToString("s"))));
+        if (available <= 0) throw new InvalidOperationException("Ce livre n'est pas disponible Ã  cette date.");
+        var due = pickup.Date.AddDays(days);
+        Db.Execute("""
+            INSERT INTO Emprunt(EtudiantId,LivreId,DateDemande,DateRecupPrevue,DureeJours,DateRetourPrevue,Statut)
+            VALUES($u,$l,$now,$rec,$d,$ret,'En attente')
+            """,("$u",user.Id),("$l",bookId),("$now",DateTime.Now.ToString("s")),
+            ("$rec",pickup.Date.ToString("s")),("$d",days),("$ret",due.ToString("s")));
+        Notify(user.Id, "Votre demande d'emprunt a Ã©tÃ© enregistrÃ©e.");
+    }
+
+    public void SetInProgress(long id) => Db.Execute("UPDATE Emprunt SET Statut='En cours' WHERE Id=$id AND Statut='En attente'",("$id",id));
+    public void ReturnBook(long id) => Db.Execute("UPDATE Emprunt SET Statut='RetournÃ©',DateRetourEffective=$d WHERE Id=$id AND Statut IN ('En cours','En retard')",("$id",id),("$d",DateTime.Now.ToString("s")));
+    public void Cancel(long id, AppUser user) => Db.Execute("UPDATE Emprunt SET Statut='AnnulÃ©' WHERE Id=$id AND EtudiantId=$u AND Statut='En attente'",("$id",id),("$u",user.Id));
+
+    public void RunAutomaticRules()
+    {
+        Db.Execute("""
+            UPDATE Emprunt SET Statut='AnnulÃ©'
+            WHERE Statut='En attente' AND datetime('now','localtime') > datetime(DateRecupPrevue,'+24 hours')
+            """);
+        Db.Execute("""
+            UPDATE Emprunt SET Statut='En retard'
+            WHERE Statut='En cours' AND datetime('now','localtime') > datetime(DateRetourPrevue)
+            """);
+        Db.Execute("""
+            UPDATE Reservation SET Statut='ExpirÃ©e'
+            WHERE Statut IN ('En attente','ConfirmÃ©e')
+            AND datetime('now','localtime') > datetime(DateReservation || ' ' || Debut,'+30 minutes')
+            """);
+    }
+
+    private static void Notify(long userId, string message) =>
+        Db.Execute("INSERT INTO Notification(UtilisateurId,Message,DateEnvoi) VALUES($u,$m,$d)",
+            ("$u",userId),("$m",message),("$d",DateTime.Now.ToString("s")));
+}
+
+===== C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\Controllers\NotificationController.cs =====
+
+using BibliothequeITBS.Data;
+using BibliothequeITBS.Models;
+using System.Data;
+
+namespace BibliothequeITBS.Controllers;
+
+public sealed class NotificationController
+{
+    public DataTable GetNotifications(AppUser user) => Db.Query("""
+        SELECT Id, Message, DateEnvoi AS Date, CASE Lu WHEN 1 THEN 'Lue' ELSE 'Non lue' END AS Ã‰tat
+        FROM Notification WHERE UtilisateurId=$u ORDER BY DateEnvoi DESC
+        """,("$u",user.Id));
+    public void MarkAllRead(AppUser user) => Db.Execute("UPDATE Notification SET Lu=1 WHERE UtilisateurId=$u",("$u",user.Id));
+}
+
+===== C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\Controllers\ReservationController.cs =====
+
+using BibliothequeITBS.Data;
+using BibliothequeITBS.Models;
+using System.Data;
+
+namespace BibliothequeITBS.Controllers;
+
+public sealed class ReservationController
+{
+    public DataTable GetReservations(AppUser user) => Db.Query("""
+        SELECT r.Id, u.Nom AS Ã‰tudiant, z.Nom AS Zone, p.Numero AS Place,
+        r.DateReservation AS Date, r.Debut AS DÃ©but, r.Fin AS Fin, r.Statut
+        FROM Reservation r JOIN Utilisateur u ON u.Id=r.EtudiantId
+        JOIN Place p ON p.Id=r.PlaceId JOIN Zone z ON z.Id=p.ZoneId
+        WHERE ($role='Bibliothecaire' OR r.EtudiantId=$uid)
+        ORDER BY r.DateReservation DESC,r.Debut
+        """,("$role",user.Role),("$uid",user.Id));
+
+    public DataTable GetActivePlaces() => Db.Query("""
+        SELECT p.Id, p.Numero || ' â€” ' || z.Nom AS Libelle
+        FROM Place p JOIN Zone z ON z.Id=p.ZoneId WHERE p.Active=1 ORDER BY z.Nom,p.Numero
+        """);
+
+    public void Create(AppUser user, long placeId, DateTime date, string start, string end)
+    {
+        if (TimeSpan.Parse(end) <= TimeSpan.Parse(start))
+            throw new InvalidOperationException("L'heure de fin doit Ãªtre aprÃ¨s l'heure de dÃ©but.");
+        var day = date.ToString("yyyy-MM-dd");
+        var conflict = Convert.ToInt64(Db.Scalar("""
+            SELECT COUNT(*) FROM Reservation
+            WHERE DateReservation=$day AND Statut IN ('En attente','ConfirmÃ©e','PrÃ©sent')
+            AND (PlaceId=$place OR EtudiantId=$uid)
+            AND NOT (Fin <= $start OR Debut >= $end)
+            """,("$day",day),("$place",placeId),("$uid",user.Id),("$start",start),("$end",end)) ?? 0);
+        if (conflict > 0) throw new InvalidOperationException("Conflit : la place ou votre compte est dÃ©jÃ  rÃ©servÃ© sur ce crÃ©neau.");
+        var entry = Guid.NewGuid().ToString("N");
+        var exit = Guid.NewGuid().ToString("N");
+        Db.Execute("""
+            INSERT INTO Reservation(EtudiantId,PlaceId,DateReservation,Debut,Fin,Statut,QrEntree,QrSortie)
+            VALUES($u,$p,$d,$s,$f,'En attente',$qi,$qo)
+            """,("$u",user.Id),("$p",placeId),("$d",day),("$s",start),("$f",end),("$qi",entry),("$qo",exit));
+        Db.Execute("INSERT INTO Notification(UtilisateurId,Message,DateEnvoi) VALUES($u,$m,$d)",
+            ("$u",user.Id),("$m","Votre rÃ©servation a Ã©tÃ© crÃ©Ã©e. Confirmez-la avant votre arrivÃ©e."),("$d",DateTime.Now.ToString("s")));
+    }
+    public void Confirm(long id, AppUser user) =>
+        Db.Execute("UPDATE Reservation SET Statut='ConfirmÃ©e' WHERE Id=$id AND ($role='Bibliothecaire' OR EtudiantId=$uid) AND Statut='En attente'",
+            ("$id",id),("$role",user.Role),("$uid",user.Id));
+    public void Cancel(long id, AppUser user) =>
+        Db.Execute("UPDATE Reservation SET Statut='AnnulÃ©e' WHERE Id=$id AND ($role='Bibliothecaire' OR EtudiantId=$uid) AND Statut IN ('En attente','ConfirmÃ©e')",
+            ("$id",id),("$role",user.Role),("$uid",user.Id));
+}
+
+===== C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\Controllers\SpaceController.cs =====
+
+using BibliothequeITBS.Data;
+using System.Data;
+
+namespace BibliothequeITBS.Controllers;
+
+public sealed class SpaceController
+{
+    public DataTable GetSpaces() => Db.Query("""
+        SELECT p.Id, p.Numero AS Place, z.Nom AS Zone, z.Type,
+        CASE p.Active WHEN 1 THEN 'Active' ELSE 'DÃ©sactivÃ©e' END AS Ã‰tat
+        FROM Place p JOIN Zone z ON z.Id=p.ZoneId ORDER BY z.Nom,p.Numero
+        """);
+    public DataTable GetZones() => Db.Query("SELECT Id, Nom FROM Zone ORDER BY Nom");
+    public void AddZone(string name, string type)
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("Saisissez le nom de la zone.");
+        Db.Execute("INSERT INTO Zone(Nom,Type) VALUES($n,$t)",("$n",name.Trim()),("$t",type));
+    }
+    public void AddPlace(string number, long zoneId)
+    {
+        if (string.IsNullOrWhiteSpace(number)) throw new InvalidOperationException("Saisissez le numÃ©ro de place.");
+        Db.Execute("INSERT INTO Place(Numero,ZoneId) VALUES($n,$z)",("$n",number.Trim()),("$z",zoneId));
+    }
+    public void TogglePlace(long id) => Db.Execute("UPDATE Place SET Active=1-Active WHERE Id=$id",("$id",id));
+}
+
+===== C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\Data\Db.cs =====
+
+using Microsoft.Data.Sqlite;
+using System.Data;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace BibliothequeITBS.Data;
+
+public static class Db
+{
+    private static readonly string DbPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "BibliothequeITBS", "bibliotheque.db");
+    private static string ConnectionString => $"Data Source={DbPath};";
+
+    public static SqliteConnection Open()
+    {
+        var connection = new SqliteConnection(ConnectionString);
+        connection.Open();
+        using var pragma = connection.CreateCommand();
+        pragma.CommandText = "PRAGMA foreign_keys=ON;";
+        pragma.ExecuteNonQuery();
+        return connection;
+    }
+
+    public static DataTable Query(string sql, params (string Name, object? Value)[] parameters)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        AddParameters(command, parameters);
+        using var reader = command.ExecuteReader();
+
+        var table = new DataTable();
+
+        // Create columns without any PK/UNIQUE/NOT NULL constraints
+        for (int i = 0; i < reader.FieldCount; i++)
+        {
+            var name = reader.GetName(i);
+            if (table.Columns.Contains(name)) name = $"{name}{i}"; // duplicate names in JOINs
+            table.Columns.Add(name, typeof(object));
+        }
+
+        var values = new object[reader.FieldCount];
+        table.BeginLoadData();
+        while (reader.Read())
+        {
+            reader.GetValues(values);
+            table.Rows.Add(values);
+        }
+        table.EndLoadData();
+
+        return table;
+    }
+
+    public static int Execute(string sql, params (string Name, object? Value)[] parameters)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        AddParameters(command, parameters);
+        return command.ExecuteNonQuery();
+    }
+
+    public static object? Scalar(string sql, params (string Name, object? Value)[] parameters)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        AddParameters(command, parameters);
+        return command.ExecuteScalar();
+    }
+
+    public static long Count(string sql) => Convert.ToInt64(Scalar(sql) ?? 0);
+
+    private static void AddParameters(SqliteCommand command, params (string Name, object? Value)[] parameters)
+    {
+        foreach (var p in parameters)
+            command.Parameters.AddWithValue(p.Name, p.Value ?? DBNull.Value);
+    }
+
+    public static string Hash(string value) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+
+    public static void Initialize()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(DbPath)!);
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+        CREATE TABLE IF NOT EXISTS Utilisateur(
+          Id INTEGER PRIMARY KEY AUTOINCREMENT, Identifiant TEXT NOT NULL UNIQUE,
+          MotDePasseHash TEXT NOT NULL, Nom TEXT NOT NULL, Role TEXT NOT NULL,
+          Matricule TEXT DEFAULT '', Email TEXT DEFAULT '', Service TEXT DEFAULT '');
+        CREATE TABLE IF NOT EXISTS Categorie(
+          Id INTEGER PRIMARY KEY AUTOINCREMENT, Nom TEXT NOT NULL UNIQUE);
+        CREATE TABLE IF NOT EXISTS Livre(
+          Id INTEGER PRIMARY KEY AUTOINCREMENT, Titre TEXT NOT NULL, Auteur TEXT NOT NULL,
+          ISBN TEXT DEFAULT '', NbExemplaires INTEGER NOT NULL DEFAULT 1,
+          CategorieId INTEGER NOT NULL REFERENCES Categorie(Id));
+        CREATE TABLE IF NOT EXISTS Emprunt(
+          Id INTEGER PRIMARY KEY AUTOINCREMENT, EtudiantId INTEGER NOT NULL REFERENCES Utilisateur(Id),
+          LivreId INTEGER NOT NULL REFERENCES Livre(Id), DateDemande TEXT NOT NULL,
+          DateRecupPrevue TEXT NOT NULL, DureeJours INTEGER NOT NULL,
+          DateRetourPrevue TEXT NOT NULL, DateRetourEffective TEXT NULL,
+          Statut TEXT NOT NULL DEFAULT 'En attente');
+        CREATE TABLE IF NOT EXISTS Zone(
+          Id INTEGER PRIMARY KEY AUTOINCREMENT, Nom TEXT NOT NULL, Type TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS Place(
+          Id INTEGER PRIMARY KEY AUTOINCREMENT, Numero TEXT NOT NULL,
+          ZoneId INTEGER NOT NULL REFERENCES Zone(Id), Active INTEGER NOT NULL DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS Reservation(
+          Id INTEGER PRIMARY KEY AUTOINCREMENT, EtudiantId INTEGER NOT NULL REFERENCES Utilisateur(Id),
+          PlaceId INTEGER NOT NULL REFERENCES Place(Id), DateReservation TEXT NOT NULL,
+          Debut TEXT NOT NULL, Fin TEXT NOT NULL, Statut TEXT NOT NULL DEFAULT 'En attente',
+          HeureEntree TEXT NULL, HeureSortie TEXT NULL, QrEntree TEXT NOT NULL DEFAULT '',
+          QrSortie TEXT NOT NULL DEFAULT '');
+        CREATE TABLE IF NOT EXISTS Notification(
+          Id INTEGER PRIMARY KEY AUTOINCREMENT, UtilisateurId INTEGER NOT NULL REFERENCES Utilisateur(Id),
+          Message TEXT NOT NULL, DateEnvoi TEXT NOT NULL, Lu INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS AccesLog(
+          Id INTEGER PRIMARY KEY AUTOINCREMENT, ReservationId INTEGER NOT NULL REFERENCES Reservation(Id),
+          Type TEXT NOT NULL, Horodatage TEXT NOT NULL, Resultat TEXT NOT NULL);
+        """;
+        cmd.ExecuteNonQuery();
+
+        if (CountOn(c, "SELECT COUNT(*) FROM Utilisateur") == 0)
+        {
+            Insert(c, "INSERT INTO Utilisateur(Identifiant,MotDePasseHash,Nom,Role,Matricule,Email) VALUES($u,$p,$n,$r,$m,$e)",
+                ("$u","etudiant"),("$p",Hash("1234")),("$n","Ã‰tudiant DÃ©mo"),("$r","Etudiant"),("$m","ITBS001"),("$e","etudiant@itbs.tn"));
+            Insert(c, "INSERT INTO Utilisateur(Identifiant,MotDePasseHash,Nom,Role,Service) VALUES($u,$p,$n,$r,$s)",
+                ("$u","biblio"),("$p",Hash("1234")),("$n","BibliothÃ©caire"),("$r","Bibliothecaire"),("$s","BibliothÃ¨que"));
+        }
+        if (CountOn(c, "SELECT COUNT(*) FROM Categorie") == 0)
+        {
+            Insert(c, "INSERT INTO Categorie(Nom) VALUES('Informatique'),('Gestion'),('Droit'),('Marketing')");
+            Insert(c, "INSERT INTO Livre(Titre,Auteur,ISBN,NbExemplaires,CategorieId) VALUES('Programmation C#','Andrew Troelsen','978-1-',4,1),('Bases de donnÃ©es','Ramez Elmasri','978-2-',3,1),('Management','Stephen Robbins','978-3-',2,2),('Marketing digital','Philip Kotler','978-4-',3,4)");
+            Insert(c, "INSERT INTO Zone(Nom,Type) VALUES('Salle de lecture','Lecture'),('Espace individuel','Travail individuel'),('Salle de groupe','Travail en groupe'),('Espace informatique','Ordinateurs')");
+            Insert(c, "INSERT INTO Place(Numero,ZoneId) VALUES('L01',1),('L02',1),('I01',2),('I02',2),('G01',3),('PC01',4)");
+        }
+    }
+
+    private static long CountOn(SqliteConnection c, string sql)
+    {
+        using var cmd = c.CreateCommand(); cmd.CommandText = sql;
+        return Convert.ToInt64(cmd.ExecuteScalar() ?? 0);
+    }
+    private static void Insert(SqliteConnection c, string sql, params (string Name, object? Value)[] ps)
+    {
+        using var cmd = c.CreateCommand(); cmd.CommandText = sql;
+        foreach (var p in ps) cmd.Parameters.AddWithValue(p.Name, p.Value ?? DBNull.Value);
+        cmd.ExecuteNonQuery();
+    }
+}
+
+===== C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\Models\AppUser.cs =====
+
+namespace BibliothequeITBS.Models;
+
+public sealed record AppUser(long Id, string Identifiant, string Nom, string Role, string Matricule = "")
+{
+    public bool IsLibrarian => Role == "Bibliothecaire";
+    public string RoleLabel => IsLibrarian ? "BibliothÃ©caire" : "Ã‰tudiant";
+}
+
+===== C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\Models\Book.cs =====
+
+namespace BibliothequeITBS.Models;
+
+public sealed class Book
+{
+    public long Id { get; set; }
+    public string Title { get; set; } = "";
+    public string Author { get; set; } = "";
+    public string Isbn { get; set; } = "";
+    public int Copies { get; set; }
+    public long CategoryId { get; set; }
+}
+
+===== C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\Views\LoginView.cs =====
+
+using BibliothequeITBS.Controllers;
+using BibliothequeITBS.Models;
+
+namespace BibliothequeITBS.Views;
+
+public sealed partial class LoginView : Form
+{
+    private readonly AuthController controller = new();
+    private readonly TextBox username = new();
+    private readonly TextBox password = new();
+
+    public AppUser? AuthenticatedUser { get; private set; }
+
+    public LoginView()
+    {
+        Text = "BibliothÃ¨que ITBS | Connexion";
+        StartPosition = FormStartPosition.CenterScreen;
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false; MinimizeBox = false;
+        ClientSize = new Size(940, 590);
+        BackColor = Color.White;
+        Font = new Font("Segoe UI", 10);
+
+        var left = new Panel { Dock = DockStyle.Left, Width = 390, BackColor = Color.FromArgb(17, 35, 63) };
+        var brand = new Label { Text = "ITBS", Font = new Font("Segoe UI", 38, FontStyle.Bold), ForeColor = Color.White, AutoSize = true, Location = new Point(48, 72) };
+        var titleLeft = new Label { Text = "BibliothÃ¨que\nintelligente", Font = new Font("Segoe UI", 25, FontStyle.Bold), ForeColor = Color.White, AutoSize = true, Location = new Point(48, 160) };
+        var sub = new Label { Text = "Un espace de savoir,\nun accÃ¨s simplifiÃ©.", Font = new Font("Segoe UI", 12), ForeColor = Color.FromArgb(190, 205, 225), AutoSize = true, Location = new Point(52, 285) };
+        var footer = new Label { Text = "IT BUSINESS SCHOOL  â€¢  2026", Font = new Font("Segoe UI", 8, FontStyle.Bold), ForeColor = Color.FromArgb(135, 157, 184), AutoSize = true, Location = new Point(52, 535) };
+        left.Controls.AddRange(new Control[] { brand, titleLeft, sub, footer });
+
+        var heading = new Label { Text = "Bienvenue", Font = new Font("Segoe UI", 25, FontStyle.Bold), ForeColor = Color.FromArgb(22, 42, 70), AutoSize = true, Location = new Point(465, 95) };
+        var desc = new Label { Text = "Connectez-vous pour accÃ©der Ã  votre espace bibliothÃ¨que.", Font = new Font("Segoe UI", 10), ForeColor = Color.Gray, AutoSize = true, Location = new Point(468, 145) };
+        var userLabel = FieldLabel("Identifiant", 468, 220);
+        username.SetBounds(468, 247, 390, 44); StyleInput(username); username.Text = "etudiant";
+        var passLabel = FieldLabel("Mot de passe", 468, 315);
+        password.SetBounds(468, 342, 390, 44); StyleInput(password); password.UseSystemPasswordChar = true; password.Text = "1234";
+        var login = new Button { Text = "Se connecter   â†’", Bounds = new Rectangle(468, 420, 390, 48), BackColor = Color.FromArgb(37, 99, 180), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 10, FontStyle.Bold), Cursor = Cursors.Hand };
+        login.FlatAppearance.BorderSize = 0; login.Click += (_, _) => SignIn();
+        var hint = new Label { Text = "DÃ©mo Ã©tudiant : etudiant / 1234     â€¢     BibliothÃ©caire : biblio / 1234", Font = new Font("Segoe UI", 8), ForeColor = Color.Gray, AutoSize = true, Location = new Point(468, 490) };
+        Controls.AddRange(new Control[] { left, heading, desc, userLabel, username, passLabel, password, login, hint });
+        AcceptButton = login;
+    }
+
+    private static Label FieldLabel(string text, int x, int y) => new() { Text = text, Location = new Point(x, y), AutoSize = true, Font = new Font("Segoe UI", 9, FontStyle.Bold), ForeColor = Color.FromArgb(65, 80, 100) };
+    private static void StyleInput(TextBox box) { box.Font = new Font("Segoe UI", 11); box.BorderStyle = BorderStyle.FixedSingle; }
+
+    private void InitializeComponent()
+    {
+        SuspendLayout();
+        // 
+        // LoginView
+        // 
+        ClientSize = new Size(282, 253);
+        Name = "LoginView";
+        Load += LoginView_Load;
+        ResumeLayout(false);
+
+    }
+
+    private void SignIn()
+    {
+        AuthenticatedUser = controller.Login(username.Text, password.Text);
+        if (AuthenticatedUser is null) { MessageBox.Show("Identifiant ou mot de passe incorrect.", "Connexion refusÃ©e", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+        DialogResult = DialogResult.OK; Close();
+    }
+
+    private void LoginView_Load(object sender, EventArgs e)
+    {
+
+    }
+}
+
+===== C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\Views\LoginView.Designer.cs =====
+
+namespace BibliothequeITBS.Views;
+
+partial class LoginView
+{
+    private System.ComponentModel.IContainer? components = null;
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && components != null) components.Dispose();
+        base.Dispose(disposing);
+    }
+
+    private void InitializeComponent()
+    {
+        panelLeft = new Panel();
+        lblBrand = new Label();
+        lblTitleLeft = new Label();
+        lblSub = new Label();
+        lblFooter = new Label();
+        lblHeading = new Label();
+        lblDesc = new Label();
+        lblUsername = new Label();
+        txtUsername = new TextBox();
+        lblPassword = new Label();
+        txtPassword = new TextBox();
+        btnLogin = new Button();
+        lblHint = new Label();
+        panelLeft.SuspendLayout();
+        SuspendLayout();
+
+        // panelLeft
+        panelLeft.BackColor = Color.FromArgb(17, 35, 63);
+        panelLeft.Controls.Add(lblBrand);
+        panelLeft.Controls.Add(lblTitleLeft);
+        panelLeft.Controls.Add(lblSub);
+        panelLeft.Controls.Add(lblFooter);
+        panelLeft.Dock = DockStyle.Left;
+        panelLeft.Location = new Point(0, 0);
+        panelLeft.Name = "panelLeft";
+        panelLeft.Size = new Size(390, 590);
+        panelLeft.TabIndex = 0;
+
+        // lblBrand
+        lblBrand.AutoSize = true;
+        lblBrand.Font = new Font("Segoe UI", 38F, FontStyle.Bold, GraphicsUnit.Point);
+        lblBrand.ForeColor = Color.White;
+        lblBrand.Location = new Point(48, 72);
+        lblBrand.Name = "lblBrand";
+        lblBrand.Text = "ITBS";
+
+        // lblTitleLeft
+        lblTitleLeft.AutoSize = true;
+        lblTitleLeft.Font = new Font("Segoe UI", 25F, FontStyle.Bold, GraphicsUnit.Point);
+        lblTitleLeft.ForeColor = Color.White;
+        lblTitleLeft.Location = new Point(48, 160);
+        lblTitleLeft.Name = "lblTitleLeft";
+        lblTitleLeft.Text = "Bibliothèque\nintelligente";
+
+        // lblSub
+        lblSub.AutoSize = true;
+        lblSub.Font = new Font("Segoe UI", 12F, FontStyle.Regular, GraphicsUnit.Point);
+        lblSub.ForeColor = Color.FromArgb(190, 205, 225);
+        lblSub.Location = new Point(52, 285);
+        lblSub.Name = "lblSub";
+        lblSub.Text = "Un espace de savoir,\nun accès simplifié.";
+
+        // lblFooter
+        lblFooter.AutoSize = true;
+        lblFooter.Font = new Font("Segoe UI", 8F, FontStyle.Bold, GraphicsUnit.Point);
+        lblFooter.ForeColor = Color.FromArgb(135, 157, 184);
+        lblFooter.Location = new Point(52, 535);
+        lblFooter.Name = "lblFooter";
+        lblFooter.Text = "IT BUSINESS SCHOOL  •  2026";
+
+        // lblHeading
+        lblHeading.AutoSize = true;
+        lblHeading.Font = new Font("Segoe UI", 25F, FontStyle.Bold, GraphicsUnit.Point);
+        lblHeading.ForeColor = Color.FromArgb(22, 42, 70);
+        lblHeading.Location = new Point(465, 95);
+        lblHeading.Name = "lblHeading";
+        lblHeading.Text = "Bienvenue";
+
+        // lblDesc
+        lblDesc.AutoSize = true;
+        lblDesc.Font = new Font("Segoe UI", 10F, FontStyle.Regular, GraphicsUnit.Point);
+        lblDesc.ForeColor = Color.Gray;
+        lblDesc.Location = new Point(468, 145);
+        lblDesc.Name = "lblDesc";
+        lblDesc.Text = "Connectez-vous pour accéder à votre espace bibliothèque.";
+
+        // lblUsername
+        lblUsername.AutoSize = true;
+        lblUsername.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point);
+        lblUsername.ForeColor = Color.FromArgb(65, 80, 100);
+        lblUsername.Location = new Point(468, 220);
+        lblUsername.Name = "lblUsername";
+        lblUsername.Text = "Identifiant";
+
+        // txtUsername
+        txtUsername.BorderStyle = BorderStyle.FixedSingle;
+        txtUsername.Font = new Font("Segoe UI", 11F, FontStyle.Regular, GraphicsUnit.Point);
+        txtUsername.Location = new Point(468, 247);
+        txtUsername.Name = "txtUsername";
+        txtUsername.Size = new Size(390, 27);
+        txtUsername.TabIndex = 0;
+        txtUsername.Text = "etudiant";
+
+        // lblPassword
+        lblPassword.AutoSize = true;
+        lblPassword.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point);
+        lblPassword.ForeColor = Color.FromArgb(65, 80, 100);
+        lblPassword.Location = new Point(468, 315);
+        lblPassword.Name = "lblPassword";
+        lblPassword.Text = "Mot de passe";
+
+        // txtPassword
+        txtPassword.BorderStyle = BorderStyle.FixedSingle;
+        txtPassword.Font = new Font("Segoe UI", 11F, FontStyle.Regular, GraphicsUnit.Point);
+        txtPassword.Location = new Point(468, 342);
+        txtPassword.Name = "txtPassword";
+        txtPassword.Size = new Size(390, 27);
+        txtPassword.TabIndex = 1;
+        txtPassword.Text = "1234";
+        txtPassword.UseSystemPasswordChar = true;
+
+        // btnLogin
+        btnLogin.BackColor = Color.FromArgb(37, 99, 180);
+        btnLogin.Cursor = Cursors.Hand;
+        btnLogin.FlatAppearance.BorderSize = 0;
+        btnLogin.FlatStyle = FlatStyle.Flat;
+        btnLogin.Font = new Font("Segoe UI", 10F, FontStyle.Bold, GraphicsUnit.Point);
+        btnLogin.ForeColor = Color.White;
+        btnLogin.Location = new Point(468, 420);
+        btnLogin.Name = "btnLogin";
+        btnLogin.Size = new Size(390, 48);
+        btnLogin.TabIndex = 2;
+        btnLogin.Text = "Se connecter   →";
+        btnLogin.UseVisualStyleBackColor = false;
+        btnLogin.Click += btnLogin_Click;
+
+        // lblHint
+        lblHint.AutoSize = true;
+        lblHint.Font = new Font("Segoe UI", 8F, FontStyle.Regular, GraphicsUnit.Point);
+        lblHint.ForeColor = Color.Gray;
+        lblHint.Location = new Point(468, 490);
+        lblHint.Name = "lblHint";
+        lblHint.Text = "Démo étudiant : etudiant / 1234     •     Bibliothécaire : biblio / 1234";
+
+        // LoginView
+        AcceptButton = btnLogin;
+        AutoScaleMode = AutoScaleMode.None;
+        BackColor = Color.White;
+        ClientSize = new Size(940, 590);
+        Controls.Add(panelLeft);
+        Controls.Add(lblHeading);
+        Controls.Add(lblDesc);
+        Controls.Add(lblUsername);
+        Controls.Add(txtUsername);
+        Controls.Add(lblPassword);
+        Controls.Add(txtPassword);
+        Controls.Add(btnLogin);
+        Controls.Add(lblHint);
+        Font = new Font("Segoe UI", 10F, FontStyle.Regular, GraphicsUnit.Point);
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        Name = "LoginView";
+        StartPosition = FormStartPosition.CenterScreen;
+        Text = "Bibliothèque ITBS | Connexion";
+        panelLeft.ResumeLayout(false);
+        panelLeft.PerformLayout();
+        ResumeLayout(false);
+        PerformLayout();
+    }
+
+    private void btnLogin_Click(object sender, EventArgs e)
+    {
+        throw new NotImplementedException();
+    }
+
+    private Panel panelLeft;
+    private Label lblBrand;
+    private Label lblTitleLeft;
+    private Label lblSub;
+    private Label lblFooter;
+    private Label lblHeading;
+    private Label lblDesc;
+    private Label lblUsername;
+    private TextBox txtUsername;
+    private Label lblPassword;
+    private TextBox txtPassword;
+    private Button btnLogin;
+    private Label lblHint;
+}
+
+===== C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\Views\MainView.cs =====
+
+using BibliothequeITBS.Controllers;
+using BibliothequeITBS.Data;
+using BibliothequeITBS.Models;
+using QRCoder;
+using System.Data;
+using System.Drawing;
+
+namespace BibliothequeITBS.Views;
+
+public sealed class MainView : Form
+{
+    private readonly AppUser user;
+    private readonly DashboardController dashboard = new();
+    private readonly CatalogueController catalogue = new();
+    private readonly LoanController loans = new();
+    private readonly ReservationController reservations = new();
+    private readonly SpaceController spaces = new();
+    private readonly NotificationController notifications = new();
+    private readonly Panel content = new();
+    private readonly Label pageTitle = new();
+    private readonly Color navy = Color.FromArgb(17,35,63);
+    private readonly Color blue = Color.FromArgb(37,99,180);
+    private readonly Color bg = Color.FromArgb(245,247,251);
+    private readonly System.Windows.Forms.Timer timer = new() { Interval=60000 };
+
+    public MainView(AppUser currentUser)
+    {
+        user=currentUser;
+        Text="BibliothÃ¨que ITBS";
+        WindowState=FormWindowState.Maximized;
+        MinimumSize=new Size(1100,700);
+        BackColor=bg; Font=new Font("Segoe UI",9);
+        BuildShell();
+        loans.RunAutomaticRules();
+        timer.Tick += (_,_) => { loans.RunAutomaticRules(); };
+        timer.Start();
+        ShowDashboard();
+    }
+
+    private void BuildShell()
+    {
+        var sidebar = new Panel { Dock=DockStyle.Left, Width=235, BackColor=navy };
+        var brand = new Label { Text="ITBS  /  BIBLIOTHÃˆQUE", ForeColor=Color.White, Font=new Font("Segoe UI",13,FontStyle.Bold), Location=new Point(22,25), AutoSize=true };
+        var line = new Panel { BackColor=Color.FromArgb(55,75,105), Location=new Point(18,72), Size=new Size(198,1) };
+        var userCard = new Panel { Location=new Point(15,91), Size=new Size(205,68), BackColor=Color.FromArgb(29,52,83) };
+        userCard.Controls.Add(new Label { Text=user.Nom, ForeColor=Color.White, Font=new Font("Segoe UI",9,FontStyle.Bold), Location=new Point(12,12), AutoSize=true });
+        userCard.Controls.Add(new Label { Text=user.RoleLabel, ForeColor=Color.FromArgb(166,190,220), Location=new Point(12,37), AutoSize=true });
+        sidebar.Controls.AddRange(new Control[]{brand,line,userCard});
+        int y=185;
+        AddNav(sidebar,"âŒ‚   Tableau de bord",y,ShowDashboard); y+=48;
+        AddNav(sidebar,"â–¤   Catalogue des livres",y,ShowCatalogue); y+=48;
+        AddNav(sidebar,"â‡„   Emprunts",y,ShowLoans); y+=48;
+        AddNav(sidebar,"â–¦   RÃ©servations",y,ShowReservations); y+=48;
+        if(user.IsLibrarian){ AddNav(sidebar,"âŒ–   Zones & places",y,ShowSpaces); y+=48; AddNav(sidebar,"â–£   AccÃ¨s & QR Code",y,ShowAccess); y+=48; }
+        AddNav(sidebar,"âœ‰   Notifications",y,ShowNotifications);
+        var bottom = new Button { Text="â†ª   DÃ©connexion", Dock=DockStyle.Bottom, Height=48, FlatStyle=FlatStyle.Flat, ForeColor=Color.FromArgb(220,230,242), BackColor=navy, TextAlign=ContentAlignment.MiddleLeft, Padding=new Padding(20,0,0,0) };
+        bottom.FlatAppearance.BorderSize=0; bottom.Click += (_,_) => Close(); sidebar.Controls.Add(bottom);
+
+        var top = new Panel { Dock=DockStyle.Top, Height=78, BackColor=Color.White };
+        pageTitle.SetBounds(28,18,700,32); pageTitle.Font=new Font("Segoe UI",19,FontStyle.Bold); pageTitle.ForeColor=navy;
+        var date = new Label { Text=DateTime.Now.ToString("dddd dd MMMM yyyy"), AutoSize=true, ForeColor=Color.Gray, Anchor=AnchorStyles.Top|AnchorStyles.Right, Location=new Point(840,30) };
+        top.Controls.AddRange(new Control[]{pageTitle,date});
+        content.Dock=DockStyle.Fill; content.Padding=new Padding(26); content.BackColor=bg;
+        Controls.Add(content); Controls.Add(top); Controls.Add(sidebar);
+    }
+
+    private void AddNav(Control parent,string text,int y,Action action)
+    {
+        var b=new Button { Text=text, Location=new Point(12,y), Size=new Size(211,42), FlatStyle=FlatStyle.Flat, BackColor=navy, ForeColor=Color.FromArgb(215,226,240), Font=new Font("Segoe UI",9,FontStyle.Bold), TextAlign=ContentAlignment.MiddleLeft, Padding=new Padding(12,0,0,0), Cursor=Cursors.Hand };
+        b.FlatAppearance.BorderSize=0; b.FlatAppearance.MouseOverBackColor=Color.FromArgb(35,63,99);
+        b.Click += (_,_)=>action(); parent.Controls.Add(b);
+    }
+
+    private void SetPage(string title)
+    {
+        content.Controls.Clear(); pageTitle.Text=title;
+    }
+
+    private void ShowDashboard()
+    {
+        SetPage("Tableau de bord");
+        var intro = new Label { Text=$"Bonjour {user.Nom} ðŸ‘‹\nVoici un aperÃ§u de l'activitÃ© de la bibliothÃ¨que.", AutoSize=true, Font=new Font("Segoe UI",11), ForeColor=Color.FromArgb(90,105,125), Location=new Point(28,12) };
+        content.Controls.Add(intro);
+        var cards = new FlowLayoutPanel { Location=new Point(22,90), Size=new Size(content.ClientSize.Width-45,150), Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right, WrapContents=true };
+        foreach(var item in dashboard.GetStatistics(user))
+        {
+            var card=new Panel { Size=new Size(220,112), BackColor=Color.White, Margin=new Padding(7), Padding=new Padding(16) };
+            card.Paint += (_,e)=>ControlPaint.DrawBorder(e.Graphics,card.ClientRectangle,Color.FromArgb(229,234,242),1,ButtonBorderStyle.Solid,Color.FromArgb(229,234,242),1,ButtonBorderStyle.Solid,Color.FromArgb(229,234,242),1,ButtonBorderStyle.Solid,Color.FromArgb(229,234,242),1,ButtonBorderStyle.Solid);
+            card.Controls.Add(new Label { Text=item.Value.ToString(), Font=new Font("Segoe UI",25,FontStyle.Bold), ForeColor=blue, Location=new Point(16,12), AutoSize=true });
+            card.Controls.Add(new Label { Text=item.Key, Font=new Font("Segoe UI",9,FontStyle.Bold), ForeColor=Color.FromArgb(90,105,125), Location=new Point(17,70), AutoSize=true });
+            cards.Controls.Add(card);
+        }
+        content.Controls.Add(cards);
+        var note = new Panel { Location=new Point(29,270), Size=new Size(720,105), BackColor=Color.FromArgb(232,241,252) };
+        note.Controls.Add(new Label { Text="ESPACE BIBLIOTHÃˆQUE ITBS", Font=new Font("Segoe UI",9,FontStyle.Bold), ForeColor=blue, Location=new Point(18,16), AutoSize=true });
+        note.Controls.Add(new Label { Text="Consultez le catalogue, suivez vos emprunts et gÃ©rez vos rÃ©servations depuis un seul espace.", Font=new Font("Segoe UI",10), ForeColor=navy, Location=new Point(18,45), AutoSize=true });
+        content.Controls.Add(note);
+    }
+
+    private void ShowCatalogue()
+    {
+        SetPage("Catalogue des livres");
+        var search = new TextBox { PlaceholderText="Rechercher un titre, auteur ou ISBN", Width=300, Font=new Font("Segoe UI",10) };
+        var cat = new TextBox { PlaceholderText="Filtrer par catÃ©gorie", Width=180, Font=new Font("Segoe UI",10) };
+        var grid = CreateGrid();
+        var bar = Toolbar(search,cat);
+        AddAction(bar,"Rechercher",()=>grid.DataSource=catalogue.GetBooks(search.Text.Trim(),cat.Text.Trim()));
+        AddAction(bar,"Actualiser",()=>{search.Clear();cat.Clear();grid.DataSource=catalogue.GetBooks();});
+        if(user.IsLibrarian)
+        {
+            AddAction(bar,"ï¼‹ Ajouter",()=>EditBook(null,grid));
+            AddAction(bar,"Modifier",()=>{if(SelectedId(grid) is long id) EditBook(id,grid);});
+            AddAction(bar,"Supprimer",()=>RunSafe(()=>{if(SelectedId(grid) is long id && Confirm("Supprimer ce livre ?")) catalogue.DeleteBook(id); grid.DataSource=catalogue.GetBooks();}));
+        }
+        grid.DataSource=catalogue.GetBooks();
+        content.Controls.Add(grid); content.Controls.Add(bar);
+    }
+
+    private void EditBook(long? id, DataGridView grid)
+    {
+        var categories=catalogue.GetCategories();
+        if(categories.Rows.Count==0){MessageBox.Show("Ajoutez d'abord une catÃ©gorie.");return;}
+        using var f=CreateDialog(id.HasValue?"Modifier un livre":"Ajouter un livre",480,390);
+        var title=AddField(f,"Titre",40,30); var author=AddField(f,"Auteur",40,95); var isbn=AddField(f,"ISBN",40,160); var copies=AddField(f,"Exemplaires",40,225);
+        var combo=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Bounds=new Rectangle(190,280,240,34),Font=new Font("Segoe UI",10),DataSource=categories,DisplayMember="Nom",ValueMember="Id"};
+        f.Controls.Add(new Label{Text="CatÃ©gorie",Bounds=new Rectangle(40,286,130,25)});f.Controls.Add(combo);
+        if(id.HasValue)
+        {
+            var row=catalogue.GetBooks().Select($"Id={id.Value}").FirstOrDefault();
+            if(row is not null){title.Text=row["Livre"].ToString();author.Text=row["Auteur"].ToString();isbn.Text=row["ISBN"].ToString();copies.Text=row["Exemplaires"].ToString();}
+        }
+        var save=PrimaryButton("Enregistrer",190,325,240);
+        save.Click+=(_,_)=>RunSafe(()=>{catalogue.SaveBook(id,title.Text,author.Text,isbn.Text,int.Parse(copies.Text),Convert.ToInt64(combo.SelectedValue));f.DialogResult=DialogResult.OK;f.Close();});
+        f.Controls.Add(save);
+        if(f.ShowDialog(this)==DialogResult.OK) grid.DataSource=catalogue.GetBooks();
+    }
+
+    private void ShowLoans()
+    {
+        SetPage("Gestion des emprunts");
+        var grid=CreateGrid(); var bar=Toolbar();
+        AddAction(bar,"Actualiser",()=>grid.DataSource=loans.GetLoans(user));
+        if(!user.IsLibrarian) AddAction(bar,"ï¼‹ Demander un emprunt",()=>RequestLoan(grid));
+        if(user.IsLibrarian){AddAction(bar,"Accepter / RÃ©cupÃ©rÃ©",()=>RunSafe(()=>{if(SelectedId(grid) is long id)loans.SetInProgress(id);grid.DataSource=loans.GetLoans(user);}));AddAction(bar,"Enregistrer retour",()=>RunSafe(()=>{if(SelectedId(grid) is long id)loans.ReturnBook(id);grid.DataSource=loans.GetLoans(user);}));}
+        else AddAction(bar,"Annuler demande",()=>RunSafe(()=>{if(SelectedId(grid) is long id)loans.Cancel(id,user);grid.DataSource=loans.GetLoans(user);}));
+        grid.DataSource=loans.GetLoans(user); content.Controls.Add(grid);content.Controls.Add(bar);
+    }
+
+    private void RequestLoan(DataGridView grid)
+    {
+        var books=loans.GetAvailableBooks();
+        if(books.Rows.Count==0){MessageBox.Show("Aucun livre disponible.");return;}
+        using var f=CreateDialog("Nouvelle demande d'emprunt",470,310);
+        var combo=new ComboBox{Bounds=new Rectangle(180,35,240,34),DataSource=books,DisplayMember="Titre",ValueMember="Id",DropDownStyle=ComboBoxStyle.DropDownList};
+        var date=new DateTimePicker{Bounds=new Rectangle(180,95,240,34),MinDate=DateTime.Today,Format=DateTimePickerFormat.Short};
+        var days=new NumericUpDown{Bounds=new Rectangle(180,155,240,34),Minimum=1,Maximum=60,Value=14};
+        f.Controls.AddRange(new Control[]{new Label{Text="Livre",Bounds=new Rectangle(35,40,130,25)},combo,new Label{Text="Date de rÃ©cupÃ©ration",Bounds=new Rectangle(35,100,140,25)},date,new Label{Text="DurÃ©e (jours)",Bounds=new Rectangle(35,160,130,25)},days});
+        var save=PrimaryButton("Envoyer la demande",180,215,240);
+        save.Click+=(_,_)=>RunSafe(()=>{loans.RequestLoan(user,Convert.ToInt64(combo.SelectedValue),date.Value,(int)days.Value);f.DialogResult=DialogResult.OK;f.Close();});
+        f.Controls.Add(save); if(f.ShowDialog(this)==DialogResult.OK)grid.DataSource=loans.GetLoans(user);
+    }
+
+    private void ShowReservations()
+    {
+        SetPage("RÃ©servations de places");
+        var grid=CreateGrid();var bar=Toolbar();
+        AddAction(bar,"Actualiser",()=>grid.DataSource=reservations.GetReservations(user));
+        if(!user.IsLibrarian) AddAction(bar,"ï¼‹ RÃ©server une place",()=>CreateReservation(grid));
+        AddAction(bar,"Confirmer",()=>RunSafe(()=>{if(SelectedId(grid) is long id)reservations.Confirm(id,user);grid.DataSource=reservations.GetReservations(user);}));
+        AddAction(bar,"Annuler",()=>RunSafe(()=>{if(SelectedId(grid) is long id)reservations.Cancel(id,user);grid.DataSource=reservations.GetReservations(user);}));
+        grid.DataSource=reservations.GetReservations(user);content.Controls.Add(grid);content.Controls.Add(bar);
+    }
+
+    private void CreateReservation(DataGridView grid)
+    {
+        var places=reservations.GetActivePlaces();
+        if(places.Rows.Count==0){MessageBox.Show("Aucune place active.");return;}
+        using var f=CreateDialog("RÃ©server une place",480,370);
+        var place=new ComboBox{Bounds=new Rectangle(180,30,245,34),DataSource=places,DisplayMember="Libelle",ValueMember="Id",DropDownStyle=ComboBoxStyle.DropDownList};
+        var date=new DateTimePicker{Bounds=new Rectangle(180,90,245,34),MinDate=DateTime.Today,Format=DateTimePickerFormat.Short};
+        var start=new DateTimePicker{Bounds=new Rectangle(180,150,110,34),Format=DateTimePickerFormat.Time,ShowUpDown=true,Value=DateTime.Today.AddHours(9)};
+        var end=new DateTimePicker{Bounds=new Rectangle(315,150,110,34),Format=DateTimePickerFormat.Time,ShowUpDown=true,Value=DateTime.Today.AddHours(11)};
+        f.Controls.AddRange(new Control[]{new Label{Text="Place",Bounds=new Rectangle(35,35,130,25)},place,new Label{Text="Date",Bounds=new Rectangle(35,95,130,25)},date,new Label{Text="DÃ©but / Fin",Bounds=new Rectangle(35,155,130,25)},start,end});
+        var save=PrimaryButton("Confirmer la demande",180,220,245);
+        save.Click+=(_,_)=>RunSafe(()=>{reservations.Create(user,Convert.ToInt64(place.SelectedValue),date.Value,start.Value.ToString("HH:mm"),end.Value.ToString("HH:mm"));f.DialogResult=DialogResult.OK;f.Close();});
+        f.Controls.Add(save);if(f.ShowDialog(this)==DialogResult.OK)grid.DataSource=reservations.GetReservations(user);
+    }
+
+    private void ShowSpaces()
+    {
+        SetPage("Zones & places");
+        var grid=CreateGrid();var bar=Toolbar();
+        AddAction(bar,"Actualiser",()=>grid.DataSource=spaces.GetSpaces());
+        AddAction(bar,"ï¼‹ Ajouter zone",()=>AddZone(grid));
+        AddAction(bar,"ï¼‹ Ajouter place",()=>AddPlace(grid));
+        AddAction(bar,"Activer / dÃ©sactiver",()=>RunSafe(()=>{if(SelectedId(grid) is long id)spaces.TogglePlace(id);grid.DataSource=spaces.GetSpaces();}));
+        grid.DataSource=spaces.GetSpaces();content.Controls.Add(grid);content.Controls.Add(bar);
+    }
+
+    private void AddZone(DataGridView grid)
+    {
+        using var f=CreateDialog("Nouvelle zone",430,250);
+        var name=AddField(f,"Nom de la zone",30,35);
+        var type=new ComboBox{Bounds=new Rectangle(160,100,225,34),DropDownStyle=ComboBoxStyle.DropDownList,Items={"Lecture","Travail individuel","Travail en groupe","Ordinateurs"}};
+        type.SelectedIndex=0;f.Controls.Add(new Label{Text="Type",Bounds=new Rectangle(30,105,120,25)});f.Controls.Add(type);
+        var save=PrimaryButton("Enregistrer",160,155,225);
+        save.Click+=(_,_)=>RunSafe(()=>{spaces.AddZone(name.Text,type.Text);f.DialogResult=DialogResult.OK;f.Close();});
+        f.Controls.Add(save);if(f.ShowDialog(this)==DialogResult.OK)grid.DataSource=spaces.GetSpaces();
+    }
+
+    private void AddPlace(DataGridView grid)
+    {
+        var zones=spaces.GetZones();if(zones.Rows.Count==0)return;
+        using var f=CreateDialog("Nouvelle place",430,250);
+        var number=AddField(f,"NumÃ©ro",30,35);
+        var zone=new ComboBox{Bounds=new Rectangle(160,100,225,34),DataSource=zones,DisplayMember="Nom",ValueMember="Id",DropDownStyle=ComboBoxStyle.DropDownList};
+        f.Controls.Add(new Label{Text="Zone",Bounds=new Rectangle(30,105,120,25)});f.Controls.Add(zone);
+        var save=PrimaryButton("Enregistrer",160,155,225);
+        save.Click+=(_,_)=>RunSafe(()=>{spaces.AddPlace(number.Text,Convert.ToInt64(zone.SelectedValue));f.DialogResult=DialogResult.OK;f.Close();});
+        f.Controls.Add(save);if(f.ShowDialog(this)==DialogResult.OK)grid.DataSource=spaces.GetSpaces();
+    }
+
+    private void ShowAccess()
+    {
+        SetPage("ContrÃ´le d'accÃ¨s & QR Codes");
+        var panel=new Panel{BackColor=Color.White,Size=new Size(680,330),Location=new Point(28,30),Padding=new Padding(24)};
+        panel.Controls.Add(new Label{Text="QR CODES DE LA BIBLIOTHÃˆQUE",Font=new Font("Segoe UI",13,FontStyle.Bold),ForeColor=navy,Location=new Point(25,22),AutoSize=true});
+        panel.Controls.Add(new Label{Text="GÃ©nÃ©rer les codes Ã  afficher Ã  l'entrÃ©e et Ã  la sortie.",ForeColor=Color.Gray,Location=new Point(25,60),AutoSize=true});
+        var entry=PrimaryButton("GÃ©nÃ©rer QR entrÃ©e",25,110,220);var exit=PrimaryButton("GÃ©nÃ©rer QR sortie",270,110,220);
+        var picture=new PictureBox{Location=new Point(25,165),Size=new Size(145,145),SizeMode=PictureBoxSizeMode.Zoom,BorderStyle=BorderStyle.FixedSingle};
+        entry.Click+=(_,_)=>GenerateQr("ITBS|ENTREE|"+Guid.NewGuid().ToString("N"),picture);
+        exit.Click+=(_,_)=>GenerateQr("ITBS|SORTIE|"+Guid.NewGuid().ToString("N"),picture);
+        panel.Controls.AddRange(new Control[]{entry,exit,picture});content.Controls.Add(panel);
+        var note=new Label{Text="Le QR Code est gÃ©nÃ©rÃ© pour l'affichage. La lecture webcam nÃ©cessite un lecteur/capteur compatible Ã  connecter.",Location=new Point(30,390),AutoSize=true,ForeColor=Color.Gray};
+        content.Controls.Add(note);
+    }
+
+    private void GenerateQr(string value,PictureBox picture)
+    {
+        using var generator=new QRCodeGenerator();using var data=generator.CreateQrCode(value,QRCodeGenerator.ECCLevel.Q);
+        var qr=new PngByteQRCode(data);using var ms=new MemoryStream(qr.GetGraphic(8));picture.Image=Image.FromStream(ms);
+    }
+
+    private void ShowNotifications()
+    {
+        SetPage("Centre de notifications");
+        var grid=CreateGrid();var bar=Toolbar();
+        AddAction(bar,"Actualiser",()=>grid.DataSource=notifications.GetNotifications(user));
+        AddAction(bar,"Marquer comme lues",()=>{notifications.MarkAllRead(user);grid.DataSource=notifications.GetNotifications(user);});
+        grid.DataSource=notifications.GetNotifications(user);content.Controls.Add(grid);content.Controls.Add(bar);
+    }
+
+    private Panel Toolbar(params Control[] controls)
+    {
+        var bar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=55,BackColor=bg,WrapContents=false,Padding=new Padding(0,4,0,6),AutoScroll=true};
+        bar.Controls.AddRange(controls);return bar;
+    }
+    private static void AddAction(Control parent,string text,Action action)
+    {
+        var b=new Button{Text=text,AutoSize=true,Height=36,Margin=new Padding(0,0,8,0),Padding=new Padding(12,0,12,0),FlatStyle=FlatStyle.Flat,BackColor=Color.White,ForeColor=Color.FromArgb(37,74,120),Font=new Font("Segoe UI",9,FontStyle.Bold),Cursor=Cursors.Hand};
+        b.FlatAppearance.BorderColor=Color.FromArgb(218,226,237);b.Click+=(_,_)=>action();parent.Controls.Add(b);
+    }
+    private DataGridView CreateGrid()
+    {
+        return new DataGridView{Dock=DockStyle.Fill,BackgroundColor=Color.White,BorderStyle=BorderStyle.None,AllowUserToAddRows=false,AllowUserToDeleteRows=false,ReadOnly=true,MultiSelect=false,SelectionMode=DataGridViewSelectionMode.FullRowSelect,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,RowHeadersVisible=false,EnableHeadersVisualStyles=false,ColumnHeadersHeight=42,RowTemplate={Height=36},Font=new Font("Segoe UI",9),GridColor=Color.FromArgb(235,239,245),ColumnHeadersDefaultCellStyle={BackColor=Color.FromArgb(235,241,249),ForeColor=Color.FromArgb(36,56,82),Font=new Font("Segoe UI",9,FontStyle.Bold),SelectionBackColor=Color.FromArgb(235,241,249)},DefaultCellStyle={BackColor=Color.White,ForeColor=Color.FromArgb(45,58,76),SelectionBackColor=Color.FromArgb(220,235,252),SelectionForeColor=Color.FromArgb(25,45,70),Padding=new Padding(5)}};
+    }
+    private static long? SelectedId(DataGridView grid)
+    {
+        if(grid.CurrentRow is null || !grid.Columns.Contains("Id"))return null;
+        return long.TryParse(grid.CurrentRow.Cells["Id"].Value?.ToString(),out var id)?id:null;
+    }
+    private static Form CreateDialog(string title,int width,int height)=>new(){Text=title,ClientSize=new Size(width,height),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,BackColor=Color.White,Font=new Font("Segoe UI",9)};
+    private static TextBox AddField(Form form,string label,int x,int y)
+    {
+        form.Controls.Add(new Label{Text=label,Bounds=new Rectangle(x,y+6,135,25),ForeColor=Color.FromArgb(70,85,105)});
+        var t=new TextBox{Bounds=new Rectangle(x+150,y,240,34),Font=new Font("Segoe UI",10),BorderStyle=BorderStyle.FixedSingle};form.Controls.Add(t);return t;
+    }
+    private static Button PrimaryButton(string text,int x,int y,int width)
+    {
+        var b=new Button{Text=text,Bounds=new Rectangle(x,y,width,40),BackColor=Color.FromArgb(37,99,180),ForeColor=Color.White,FlatStyle=FlatStyle.Flat,Font=new Font("Segoe UI",9,FontStyle.Bold),Cursor=Cursors.Hand};
+        b.FlatAppearance.BorderSize=0;return b;
+    }
+    private void RunSafe(Action action)
+    {
+        try{action();}
+        catch(Exception ex){MessageBox.Show(ex.Message,"BibliothÃ¨que ITBS",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+    }
+    private static bool Confirm(string message)=>MessageBox.Show(message,"Confirmation",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes;
+}
+
+===== C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\Program.cs =====
+
+using BibliothequeITBS.Data;
+using BibliothequeITBS.Views;
+
+namespace BibliothequeITBS;
+
+internal static class Program
+{
+    [STAThread]
+    private static void Main()
+    {
+        ApplicationConfiguration.Initialize();
+        Db.Initialize();
+        using var login = new LoginView();
+        if (login.ShowDialog() == DialogResult.OK && login.AuthenticatedUser is not null)
+            Application.Run(new MainView(login.AuthenticatedUser));
+    }
+}

@@ -43,3 +43,4 @@ C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\obj\
 C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\obj\Debug\net8.0-windows\BibliothequeITBS.Views.LoginView.resources
 C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\obj\Debug\net8.0-windows\BibliothequeITBS.Views.MainView.resources
 C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\obj\Debug\net8.0-windows\BibliothequeITBS.csproj.GenerateResource.cache
+C:\Users\azizg\Desktop\BibliothequeITBS_MVC_Modern (1)\BibliothequeITBS_MVC\obj\Debug\net8.0-windows\BibliothequeITBS.sourcelink.json
