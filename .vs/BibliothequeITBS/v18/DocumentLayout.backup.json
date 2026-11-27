@@ -1,0 +1,188 @@
+{
+  "Version": 1,
+  "WorkspaceRootPath": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|c:\\users\\azizg\\desktop\\bibliothequeitbs_mvc_modern (1)\\bibliothequeitbs_mvc\\views\\loginview.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|solutionrelative:views\\loginview.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|c:\\users\\azizg\\desktop\\bibliothequeitbs_mvc_modern (1)\\bibliothequeitbs_mvc\\views\\loginview.designer.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|solutionrelative:views\\loginview.designer.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|c:\\users\\azizg\\desktop\\bibliothequeitbs_mvc_modern (1)\\bibliothequeitbs_mvc\\views\\loginview.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}|Form",
+      "RelativeMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|solutionrelative:views\\loginview.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}|Form"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|c:\\users\\azizg\\desktop\\bibliothequeitbs_mvc_modern (1)\\bibliothequeitbs_mvc\\views\\loginview.resx||{81828910-B8B3-4D2B-99A3-067027C180C1}",
+      "RelativeMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|solutionrelative:views\\loginview.resx||{81828910-B8B3-4D2B-99A3-067027C180C1}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|c:\\users\\azizg\\desktop\\bibliothequeitbs_mvc_modern (1)\\bibliothequeitbs_mvc\\views\\mainview.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|solutionrelative:views\\mainview.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|c:\\users\\azizg\\desktop\\bibliothequeitbs_mvc_modern (1)\\bibliothequeitbs_mvc\\data\\db.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|solutionrelative:data\\db.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|c:\\users\\azizg\\desktop\\bibliothequeitbs_mvc_modern (1)\\bibliothequeitbs_mvc\\controllers\\loancontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|solutionrelative:controllers\\loancontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|c:\\users\\azizg\\desktop\\bibliothequeitbs_mvc_modern (1)\\bibliothequeitbs_mvc\\controllers\\cataloguecontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|solutionrelative:controllers\\cataloguecontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|c:\\users\\azizg\\desktop\\bibliothequeitbs_mvc_modern (1)\\bibliothequeitbs_mvc\\controllers\\dashboardcontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|solutionrelative:controllers\\dashboardcontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|c:\\users\\azizg\\desktop\\bibliothequeitbs_mvc_modern (1)\\bibliothequeitbs_mvc\\readme.md||{EFC0BB08-EA7D-40C6-A696-C870411A895B}",
+      "RelativeMoniker": "D:0:0:{E8A7F7E1-7D4A-4B3B-9B6A-2B0D9A1C77A1}|BibliothequeITBS.csproj|solutionrelative:readme.md||{EFC0BB08-EA7D-40C6-A696-C870411A895B}"
+    }
+  ],
+  "DocumentGroupContainers": [
+    {
+      "Orientation": 0,
+      "VerticalTabListWidth": 256,
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 3,
+          "Children": [
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "LoginView.Designer.cs",
+              "DocumentMoniker": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\Views\\LoginView.Designer.cs",
+              "RelativeDocumentMoniker": "Views\\LoginView.Designer.cs",
+              "ToolTip": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\Views\\LoginView.Designer.cs",
+              "RelativeToolTip": "Views\\LoginView.Designer.cs",
+              "ViewState": "AgIAAAQAAAAAAAAAAAAzwAwAAAARAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-23T12:14:43.963Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 3,
+              "Title": "LoginView.resx",
+              "DocumentMoniker": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\Views\\LoginView.resx",
+              "RelativeDocumentMoniker": "Views\\LoginView.resx",
+              "ToolTip": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\Views\\LoginView.resx",
+              "RelativeToolTip": "Views\\LoginView.resx",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001005|",
+              "WhenOpened": "2026-11-23T12:13:32.172Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
+              "Title": "LoginView.cs [Design]",
+              "DocumentMoniker": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\Views\\LoginView.cs",
+              "RelativeDocumentMoniker": "Views\\LoginView.cs",
+              "ToolTip": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\Views\\LoginView.cs [Design]",
+              "RelativeToolTip": "Views\\LoginView.cs [Design]",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-23T12:10:37.594Z",
+              "EditorCaption": " [Design]"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "LoginView.cs",
+              "DocumentMoniker": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\Views\\LoginView.cs",
+              "RelativeDocumentMoniker": "Views\\LoginView.cs",
+              "ToolTip": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\Views\\LoginView.cs",
+              "RelativeToolTip": "Views\\LoginView.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAUAAAAcAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-23T12:09:25.547Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 4,
+              "Title": "MainView.cs",
+              "DocumentMoniker": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\Views\\MainView.cs",
+              "RelativeDocumentMoniker": "Views\\MainView.cs",
+              "ToolTip": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\Views\\MainView.cs",
+              "RelativeToolTip": "Views\\MainView.cs",
+              "ViewState": "AgIAAAMBAAAAAAAAAAAQwA8BAABoAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-23T12:06:21.691Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 6,
+              "Title": "LoanController.cs",
+              "DocumentMoniker": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\Controllers\\LoanController.cs",
+              "RelativeDocumentMoniker": "Controllers\\LoanController.cs",
+              "ToolTip": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\Controllers\\LoanController.cs",
+              "RelativeToolTip": "Controllers\\LoanController.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-23T11:58:49.849Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 8,
+              "Title": "DashboardController.cs",
+              "DocumentMoniker": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\Controllers\\DashboardController.cs",
+              "RelativeDocumentMoniker": "Controllers\\DashboardController.cs",
+              "ToolTip": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\Controllers\\DashboardController.cs",
+              "RelativeToolTip": "Controllers\\DashboardController.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-23T11:58:33.809Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 5,
+              "Title": "Db.cs",
+              "DocumentMoniker": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\Data\\Db.cs",
+              "RelativeDocumentMoniker": "Data\\Db.cs",
+              "ToolTip": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\Data\\Db.cs",
+              "RelativeToolTip": "Data\\Db.cs",
+              "ViewState": "AgIAABsAAAAAAAAAAAAAwDQAAAAFAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-23T11:58:03.854Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 7,
+              "Title": "CatalogueController.cs",
+              "DocumentMoniker": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\Controllers\\CatalogueController.cs",
+              "RelativeDocumentMoniker": "Controllers\\CatalogueController.cs",
+              "ToolTip": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\Controllers\\CatalogueController.cs",
+              "RelativeToolTip": "Controllers\\CatalogueController.cs",
+              "ViewState": "AgIAABMAAAAAAAAAAAAQwBEAAABDAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-23T11:23:17.641Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 9,
+              "Title": "README.md",
+              "DocumentMoniker": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\README.md",
+              "RelativeDocumentMoniker": "README.md",
+              "ToolTip": "C:\\Users\\azizg\\Desktop\\BibliothequeITBS_MVC_Modern (1)\\BibliothequeITBS_MVC\\README.md",
+              "RelativeToolTip": "README.md",
+              "ViewState": "AgIAAAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001818|",
+              "WhenOpened": "2026-11-23T11:20:14.483Z",
+              "EditorCaption": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
